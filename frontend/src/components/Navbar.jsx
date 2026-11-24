@@ -9,7 +9,7 @@ import { useAuth } from "../context/AuthContext";
 import { getDashboardPath, isLearningRole } from "../utils/rolePaths";
 
 const navLinkClass = ({ isActive }) =>
-  `relative flex flex-col items-center justify-center py-1 text-sm transition-colors before:content-[attr(data-text)] before:font-bold before:h-0 before:invisible before:overflow-hidden ${
+  `relative shrink-0 whitespace-nowrap flex flex-col items-center justify-center py-1 text-sm transition-colors before:content-[attr(data-text)] before:font-bold before:h-0 before:invisible before:overflow-hidden ${
     isActive
       ? "font-bold text-slate-950 after:absolute after:-bottom-1 after:left-0 after:h-[2px] after:w-full after:bg-slate-950"
       : "font-medium text-slate-500 hover:text-slate-900"
@@ -192,6 +192,16 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
       </NavLink>
       {!loading && isAuthenticated && user && canAccessLearning && (
         <NavLink
+          to="/leaderboard"
+          className={linkClass}
+          onClick={onNavigate}
+          data-text="Leaderboard"
+        >
+          Leaderboard
+        </NavLink>
+      )}
+      {!loading && isAuthenticated && user && canAccessLearning && (
+        <NavLink
           to="/dashboard/results"
           className={linkClass}
           onClick={onNavigate}
@@ -205,28 +215,16 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
 
   const accountLinks = !loading && isAuthenticated && user ? (
     <>
-      {mobile && canAccessLearning && (
-        <NavLink
-          to="/leaderboard"
-          className={mobileNavLinkClass}
-          onClick={onNavigate}
-        >
-          Leaderboard · {user.gems ?? 0} gems
-        </NavLink>
-      )}
       <div
         className={
           mobile
             ? "flex flex-col gap-2"
-            : "flex items-center gap-4"
+            : "flex shrink-0 flex-nowrap items-center gap-3 border-l border-slate-200 pl-4"
         }
       >
-        {!mobile && <NotificationBell />}
         <div
           className={
-            mobile
-              ? "flex flex-col gap-2"
-              : "flex items-center gap-3 border-l border-slate-200 pl-4"
+            mobile ? "flex flex-col gap-2" : "flex shrink-0 flex-nowrap items-center gap-3"
           }
         >
           <Link
@@ -236,7 +234,7 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
             className={
               mobile
                 ? "inline-flex w-full items-center rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-900 transition hover:border-slate-400 hover:bg-slate-50"
-                : "inline-flex max-w-[9rem] items-center truncate rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
+                : "inline-flex max-w-[9rem] shrink-0 items-center truncate rounded-full border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 shadow-sm transition hover:border-slate-300 hover:bg-slate-50"
             }
           >
             {mobile ? user.name : firstName}
@@ -251,6 +249,7 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
             </NavLink>
           )}
         </div>
+        {!mobile && <NotificationBell />}
       </div>
     </>
   ) : (
@@ -275,11 +274,17 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
   );
 
   if (!mobile && part === "links") {
-    return <div className="flex items-center gap-6">{mainLinks}</div>;
+    return (
+      <div className="flex w-full max-w-full flex-nowrap items-center justify-center gap-3 lg:gap-4 xl:gap-5 2xl:gap-6">
+        {mainLinks}
+      </div>
+    );
   }
 
   if (!mobile && part === "account") {
-    return accountLinks ? <div className="flex items-center gap-3">{accountLinks}</div> : null;
+    return accountLinks ? (
+      <div className="flex shrink-0 flex-nowrap items-center gap-3">{accountLinks}</div>
+    ) : null;
   }
 
   return (
@@ -294,20 +299,15 @@ const NavLinks = ({ children, mobile = false, onNavigate, part = "all" }) => {
   );
 };
 
-const Navbar = ({ children, layout = "default" }) => {
+const Navbar = ({ children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const closeMobile = () => setMobileOpen(false);
-  const taskboard = layout === "taskboard";
 
   return (
     <>
       <header className="sticky top-0 z-50 border-b border-slate-100 bg-white/80 backdrop-blur-md">
         <nav
-          className={`mx-auto flex w-full items-center justify-between gap-4 py-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center ${
-            taskboard
-              ? "max-w-[1600px] px-4 sm:px-6 lg:pr-8 lg:pl-0"
-              : "max-w-7xl px-6 sm:px-8 lg:px-10"
-          }`}
+          className="flex w-full max-w-none items-center justify-between gap-3 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4 lg:grid lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-8 lg:px-8 xl:gap-10 xl:px-10 2xl:px-12"
         >
           <Link to="/" className="inline-flex shrink-0 items-center justify-self-start">
             <img
@@ -317,12 +317,12 @@ const Navbar = ({ children, layout = "default" }) => {
             />
           </Link>
 
-          <div className="hidden justify-self-center lg:flex">
+          <div className="hidden min-w-0 w-full justify-self-stretch lg:flex">
             <NavLinks part="links">{children}</NavLinks>
           </div>
 
-          <div className="flex items-center justify-self-end gap-2">
-            <div className="flex items-center gap-2 lg:hidden">
+          <div className="flex shrink-0 items-center justify-self-end gap-2">
+            <div className="flex shrink-0 items-center gap-2 lg:hidden">
               <NotificationBell />
               <button
                 type="button"

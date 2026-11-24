@@ -2091,6 +2091,70 @@ const updateSalesRecord = asyncHandler(async (req, res) => {
   });
 });
 
+const describeDeletedSalesRecord = (record) => {
+  const saleDate = new Date(record.saleDate || record.createdAt).toISOString();
+  const books = describeAuditBooks(record.bookItems);
+
+  return [
+    `Customer type: ${record.organizationType || "school"}`,
+    `Name: ${record.schoolName || ""}`,
+    `Location: ${record.location || ""}`,
+    books ? `Books: ${books}` : `Titles: ${record.bookTitles || ""}`,
+    `Quantity: ${record.quantitySold ?? 0}`,
+    `Subtotal: ${formatAuditMoney(record.subtotalPrice)}`,
+    `Discount: ${formatAuditMoney(record.discountAmount)}`,
+    `Total: ${formatAuditMoney(record.totalPrice)}`,
+    `Sale date: ${saleDate}`,
+  ].join(" · ");
+};
+
+const deleteSalesRecord = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error("Invalid sales record");
+  }
+
+  const record = await CrmSalesRecord.findById(req.params.id);
+
+  if (!record) {
+    res.status(404);
+    throw new Error("Sales record not found");
+  }
+
+  const [ownerUser, changedByUser] = await Promise.all([
+    User.findById(record.owner).select(CSR_USER_FIELDS),
+    User.findById(req.user._id).select(CSR_USER_FIELDS),
+  ]);
+
+  const snapshotDate = record.saleDate || record.createdAt;
+
+  await CrmSalesRecordAuditLog.create({
+    salesRecord: record._id,
+    schoolName: record.schoolName,
+    location: record.location,
+    bookTitles: record.bookTitles,
+    organizationType: record.organizationType,
+    owner: record.owner,
+    ownerName: getCsrDisplayName(ownerUser),
+    previousSaleDate: snapshotDate,
+    newSaleDate: snapshotDate,
+    changes: [
+      {
+        field: "deleted",
+        label: "Sale deleted",
+        before: describeDeletedSalesRecord(record),
+        after: "Deleted",
+      },
+    ],
+    changedBy: req.user._id,
+    changedByName: getCsrDisplayName(changedByUser),
+  });
+
+  await record.deleteOne();
+
+  res.json({ message: "Sales record deleted" });
+});
+
 const listSalesRecordAuditLogs = asyncHandler(async (req, res) => {
   const { limit, page, skip } = parsePagination(req.query);
   const filter = {};
@@ -3104,6 +3168,7 @@ module.exports = {
   createSchool,
   createSurveyDispatch,
   deleteInteraction,
+  deleteSalesRecord,
   deleteSalesRep,
   getCustomerHistory,
   getCustomerLookup,

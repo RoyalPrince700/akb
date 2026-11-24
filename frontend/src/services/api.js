@@ -404,6 +404,11 @@ export const updateCrmSalesRecord = async (id, payload) => {
   return response.data;
 };
 
+export const deleteCrmSalesRecord = async (id) => {
+  const response = await api.delete(`/crm/sales-records/${id}`);
+  return response.data;
+};
+
 export const listCrmSalesRecordLogs = async (params = {}) => {
   const response = await api.get("/crm/sales-record-logs", { params });
   return response.data;

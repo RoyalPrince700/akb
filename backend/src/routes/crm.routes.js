@@ -10,6 +10,7 @@ const {
   createSchool,
   createSurveyDispatch,
   deleteInteraction,
+  deleteSalesRecord,
   deleteSalesRep,
   getCustomerHistory,
   getCustomerLookup,
@@ -65,6 +66,7 @@ router.delete("/interactions/:id", authorizeCsrAdmin, deleteInteraction);
 router.get("/sales-records", authorizeCsrOrAdmin, listSalesRecords);
 router.post("/sales-records", authorizeCsrOrAdmin, createSalesRecord);
 router.put("/sales-records/:id", authorizeCsrAdmin, updateSalesRecord);
+router.delete("/sales-records/:id", authorizeCsrAdmin, deleteSalesRecord);
 router.get("/sales-record-logs", authorizeCsrAdmin, listSalesRecordAuditLogs);
 
 router.get("/sales-reps", authorizeCsrOrAdmin, listSalesReps);
