@@ -4,6 +4,7 @@ const {
   assignGroupMember,
   awardReceiptPoints,
   createProgress,
+  deleteProgress,
   getMonitor,
   getMyWorkspace,
   getReceiptDesk,
@@ -31,6 +32,7 @@ router.post("/join", joinGroup);
 router.post("/leave", leaveGroup);
 router.post("/switch", switchGroup);
 router.post("/updates", uploadImage.single("receipt"), createProgress);
+router.delete("/updates/:updateId", deleteProgress);
 router.get("/receipts", authorize("accountOfficer"), getReceiptDesk);
 router.post(
   "/updates/:updateId/review",

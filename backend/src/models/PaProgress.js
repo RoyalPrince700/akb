@@ -19,11 +19,26 @@ const paProgressSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    salesBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    salesByName: {
+      type: String,
+      trim: true,
+      default: "",
+    },
     body: {
       type: String,
       required: [true, "Progress update is required"],
       trim: true,
       maxlength: [2000, "Progress update must be 2000 characters or fewer"],
+    },
+    amount: {
+      type: Number,
+      default: 0,
+      min: [0, "Progress figure cannot be negative"],
     },
     receiptUrl: {
       type: String,
@@ -94,6 +109,7 @@ const paProgressSchema = new mongoose.Schema(
 
 paProgressSchema.index({ group: 1, createdAt: -1 });
 paProgressSchema.index({ author: 1, createdAt: -1 });
+paProgressSchema.index({ salesBy: 1, createdAt: -1 });
 paProgressSchema.index({ receiptStatus: 1, createdAt: -1 });
 
 module.exports = mongoose.model("PaProgress", paProgressSchema);

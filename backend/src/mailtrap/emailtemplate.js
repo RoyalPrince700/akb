@@ -102,17 +102,25 @@ const buildReceiptPostedEmailTemplate = ({
   authorName,
   groupName,
   body,
+  amount,
   receiptUrl,
+  postedByName = "",
   reviewUrl,
 }) => {
   const greetingName = officerName || "Account Officer";
   const subject = `Project ADVANCE receipt from ${authorName} in ${groupName}`;
   const excerpt = String(body || "").trim();
+  const figure = Number(amount) > 0 ? Number(amount).toLocaleString("en-NG") : "";
+  const uploadedBy = String(postedByName || "").trim();
   const text = [
     `Hello ${greetingName},`,
     "",
-    `${authorName} posted a progress update in ${groupName} with a payment receipt attached.`,
+    uploadedBy
+      ? `${uploadedBy} uploaded a receipt in ${groupName} for progress by ${authorName}.`
+      : `${authorName} posted a progress update in ${groupName} with a payment receipt attached.`,
     "",
+    figure ? `Figure: ${figure}` : null,
+    figure ? "" : null,
     excerpt ? `Update: ${excerpt}` : null,
     excerpt ? "" : null,
     receiptUrl ? `Receipt image: ${receiptUrl}` : null,
@@ -129,7 +137,12 @@ const buildReceiptPostedEmailTemplate = ({
   const html = `
     <div style="font-family: Arial, sans-serif; color: #0f172a; line-height: 1.6;">
       <p>Hello ${escapeHtml(greetingName)},</p>
-      <p><strong>${escapeHtml(authorName)}</strong> posted a progress update in <strong>${escapeHtml(groupName)}</strong> with a payment receipt attached.</p>
+      ${
+        uploadedBy
+          ? `<p><strong>${escapeHtml(uploadedBy)}</strong> uploaded a receipt in <strong>${escapeHtml(groupName)}</strong> for progress by <strong>${escapeHtml(authorName)}</strong>.</p>`
+          : `<p><strong>${escapeHtml(authorName)}</strong> posted a progress update in <strong>${escapeHtml(groupName)}</strong> with a payment receipt attached.</p>`
+      }
+      ${figure ? `<p>Figure: <strong>${escapeHtml(figure)}</strong></p>` : ""}
       ${excerpt ? `<p>Update: ${escapeHtml(excerpt)}</p>` : ""}
       ${
         receiptUrl

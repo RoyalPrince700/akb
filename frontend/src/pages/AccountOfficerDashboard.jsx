@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Receipt, XCircle } from "lucide-react";
 
-import { formatProgressTime } from "../constants/projectAdvance";
+import {
+  formatProgressTime,
+  formatRecordedFigure,
+  progressSalesMemberName,
+  progressWasUploadedBySomeoneElse,
+} from "../constants/projectAdvance";
 import PanelLayout from "../layouts/PanelLayout";
 import { getPaReceiptDesk, reviewPaProgressReceipt } from "../services/api";
 
@@ -70,7 +75,7 @@ const AccountOfficerDashboard = () => {
 
     if (action === "reject") {
       const confirmed = window.confirm(
-        `Reject the receipt from ${item.authorName}? HR will not be able to award points for it.`
+        `Reject the receipt for ${progressSalesMemberName(item)}? HR will not be able to award points for it.`
       );
       if (!confirmed) {
         return;
@@ -179,14 +184,26 @@ const AccountOfficerDashboard = () => {
                           key={item._id}
                           className="rounded-2xl border border-slate-100 px-4 py-4"
                         >
-                          <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <p className="text-sm font-semibold text-slate-950">
-                              {item.authorName}
-                            </p>
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <div>
+                              <p className="text-sm font-semibold text-slate-950">
+                                {progressSalesMemberName(item)}
+                              </p>
+                              {progressWasUploadedBySomeoneElse(item) ? (
+                                <p className="mt-0.5 text-xs text-slate-500">
+                                  Uploaded by {item.authorName}
+                                </p>
+                              ) : null}
+                            </div>
                             <p className="text-xs text-slate-500">
                               {formatProgressTime(item.createdAt)}
                             </p>
                           </div>
+                          {Number(item.amount) ? (
+                            <p className="mt-2 text-lg font-bold tracking-tight text-emerald-800">
+                              {formatRecordedFigure(item.amount)}
+                            </p>
+                          ) : null}
                           <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
                             {item.body}
                           </p>
@@ -198,7 +215,7 @@ const AccountOfficerDashboard = () => {
                           >
                             <img
                               src={item.receiptUrl}
-                              alt={`Payment receipt from ${item.authorName}`}
+                              alt={`Payment receipt from ${progressSalesMemberName(item)}`}
                               className="max-h-64 w-full object-contain bg-slate-50"
                             />
                           </a>
@@ -264,15 +281,27 @@ const AccountOfficerDashboard = () => {
                         key={item._id}
                         className="rounded-2xl border border-slate-100 px-4 py-3"
                       >
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <p className="text-sm font-semibold text-slate-950">
-                            {item.authorName}
-                          </p>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-semibold text-slate-950">
+                              {progressSalesMemberName(item)}
+                            </p>
+                            {progressWasUploadedBySomeoneElse(item) ? (
+                              <p className="mt-0.5 text-xs text-slate-500">
+                                Uploaded by {item.authorName}
+                              </p>
+                            ) : null}
+                          </div>
                           <p className="text-xs font-medium text-slate-500">
                             {statusLabel(item.receiptStatus)}
                             {item.pointsAwarded ? ` · ${item.pointsAwarded} pts` : ""}
                           </p>
                         </div>
+                        {Number(item.amount) ? (
+                          <p className="mt-2 text-base font-bold tracking-tight text-emerald-800">
+                            {formatRecordedFigure(item.amount)}
+                          </p>
+                        ) : null}
                         <p className="mt-2 text-sm text-slate-700">{item.body}</p>
                       </article>
                     ))}

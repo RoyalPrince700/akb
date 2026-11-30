@@ -5,6 +5,7 @@ import {
   Crown,
   MessageSquareText,
   Receipt,
+  Trash2,
   Trophy,
   LogOut,
   UserMinus,
@@ -14,8 +15,17 @@ import {
 
 import { formatRoleLabel } from "../constants/crm";
 import {
+  canDeleteProgressUpdate,
+  currentUserId,
+  formatFigureInput,
   formatJoinedDate,
   formatProgressTime,
+  formatRecordedFigure,
+  isAwaitingAccountOfficer,
+  parseRecordedFigure,
+  progressSalesMemberName,
+  progressWasUploadedBySomeoneElse,
+  sumRecordedFigures,
 } from "../constants/projectAdvance";
 import { useAuth } from "../context/AuthContext";
 import DashboardLayout from "../layouts/DashboardLayout";
@@ -24,6 +34,7 @@ import {
   assignPaGroupMember,
   awardPaReceiptPoints,
   createPaProgress,
+  deletePaProgress,
   getPaMonitor,
   getPaWorkspace,
   joinPaGroup,
@@ -225,7 +236,61 @@ const MembersList = ({
   </div>
 );
 
-const UpdatesFeed = ({ updates, emptyLabel }) => (
+const ProgressAttribution = ({ item }) => {
+  const salesName = progressSalesMemberName(item);
+  const showUploadedBy = progressWasUploadedBySomeoneElse(item);
+
+  return (
+    <div>
+      <p className="text-sm font-semibold text-slate-950">{salesName}</p>
+      {showUploadedBy ? (
+        <p className="mt-0.5 text-xs text-slate-500">
+          Uploaded by {item.authorName}
+        </p>
+      ) : null}
+    </div>
+  );
+};
+
+const ProgressDeleteButton = ({ show, isDeleting, onClick }) => {
+  if (!show) {
+    return null;
+  }
+
+  return (
+    <div className="mt-4 flex justify-end border-t border-slate-100 pt-3">
+      <button
+        type="button"
+        disabled={isDeleting}
+        onClick={onClick}
+        className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-800 transition hover:bg-rose-100 disabled:opacity-60"
+      >
+        <Trash2 className="h-4 w-4" />
+        {isDeleting ? "Deleting..." : "Delete"}
+      </button>
+    </div>
+  );
+};
+
+const RecordedFigure = ({ amount }) => {
+  if (!Number(amount)) {
+    return null;
+  }
+
+  return (
+    <p className="mt-2 text-lg font-bold tracking-tight text-emerald-800">
+      {formatRecordedFigure(amount)}
+    </p>
+  );
+};
+
+const UpdatesFeed = ({
+  updates,
+  emptyLabel,
+  canDelete,
+  onDelete,
+  deletingId = "",
+}) => (
   <div className="rounded-[28px] border border-slate-200/70 bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.05),0_18px_48px_rgba(15,23,42,0.08)]">
     <div className="flex items-center gap-3">
       <span className="grid h-10 w-10 place-items-center rounded-2xl bg-blue-50 text-blue-700">
@@ -241,21 +306,34 @@ const UpdatesFeed = ({ updates, emptyLabel }) => (
       </div>
     </div>
 
+    <div className="mt-5 rounded-2xl bg-slate-950 px-4 py-4 text-white">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-300">
+        Accumulated figure
+      </p>
+      <p className="mt-1 text-3xl font-bold tracking-tight">
+        {formatRecordedFigure(sumRecordedFigures(updates))}
+      </p>
+    </div>
+
     <div className="mt-5 space-y-3">
       {updates.map((item) => {
         const statusText = receiptStatusLabel(item.receiptStatus);
+        const showDelete =
+          typeof canDelete === "function" ? canDelete(item) : Boolean(canDelete);
+        const isDeleting = deletingId === String(item._id);
 
         return (
           <article
             key={item._id}
             className="rounded-2xl border border-slate-100 px-4 py-3"
           >
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-sm font-semibold text-slate-950">{item.authorName}</p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <ProgressAttribution item={item} />
               <p className="text-xs text-slate-500">
                 {formatProgressTime(item.createdAt)}
               </p>
             </div>
+            <RecordedFigure amount={item.amount} />
             <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
               {item.body}
             </p>
@@ -279,7 +357,7 @@ const UpdatesFeed = ({ updates, emptyLabel }) => (
                 >
                   <img
                     src={item.receiptUrl}
-                    alt={`Payment receipt from ${item.authorName}`}
+                    alt={`Payment receipt from ${progressSalesMemberName(item)}`}
                     className="max-h-48 w-full object-contain bg-slate-50"
                   />
                 </a>
@@ -295,6 +373,11 @@ const UpdatesFeed = ({ updates, emptyLabel }) => (
                 ) : null}
               </div>
             ) : null}
+            <ProgressDeleteButton
+              show={showDelete}
+              isDeleting={isDeleting}
+              onClick={() => onDelete?.(item)}
+            />
           </article>
         );
       })}
@@ -305,10 +388,13 @@ const UpdatesFeed = ({ updates, emptyLabel }) => (
   </div>
 );
 
-const AwaitingAccountOfficerPanel = ({ updates }) => {
-  const pending = (updates || []).filter(
-    (item) => item.receiptStatus === "pending" && item.receiptUrl
-  );
+const AwaitingAccountOfficerPanel = ({
+  updates,
+  canDelete,
+  onDelete,
+  deletingId = "",
+}) => {
+  const pending = (updates || []).filter((item) => isAwaitingAccountOfficer(item));
 
   if (!pending.length) {
     return null;
@@ -330,17 +416,34 @@ const AwaitingAccountOfficerPanel = ({ updates }) => {
         </div>
       </div>
       <div className="mt-5 space-y-3">
-        {pending.map((item) => (
-          <article
-            key={item._id}
-            className="rounded-2xl border border-amber-100 bg-white px-4 py-4"
-          >
-            <p className="text-sm font-semibold text-slate-950">{item.authorName}</p>
-            <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
-              {item.body}
-            </p>
-          </article>
-        ))}
+        {pending.map((item) => {
+          const showDelete =
+            typeof canDelete === "function" ? canDelete(item) : Boolean(canDelete);
+          const isDeleting = deletingId === String(item._id);
+
+          return (
+            <article
+              key={item._id}
+              className="rounded-2xl border border-amber-100 bg-white px-4 py-4"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <ProgressAttribution item={item} />
+                <p className="text-xs text-slate-500">
+                  {formatProgressTime(item.createdAt)}
+                </p>
+              </div>
+              <RecordedFigure amount={item.amount} />
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                {item.body}
+              </p>
+              <ProgressDeleteButton
+                show={showDelete}
+                isDeleting={isDeleting}
+                onClick={() => onDelete?.(item)}
+              />
+            </article>
+          );
+        })}
       </div>
     </div>
   );
@@ -381,14 +484,13 @@ const AwardReceiptPointsPanel = ({ updates, reviewingId, onAward }) => {
                 key={item._id}
                 className="rounded-2xl border border-slate-100 bg-slate-50/60 px-4 py-4"
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-sm font-semibold text-slate-950">
-                    {item.authorName}
-                  </p>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <ProgressAttribution item={item} />
                   <p className="text-xs text-slate-500">
                     {formatProgressTime(item.createdAt)}
                   </p>
                 </div>
+                <RecordedFigure amount={item.amount} />
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">
                   {item.body}
                 </p>
@@ -406,7 +508,7 @@ const AwardReceiptPointsPanel = ({ updates, reviewingId, onAward }) => {
                 >
                   <img
                     src={item.receiptUrl}
-                    alt={`Payment receipt from ${item.authorName}`}
+                    alt={`Payment receipt from ${progressSalesMemberName(item)}`}
                     className="max-h-56 w-full object-contain bg-slate-50"
                   />
                 </a>
@@ -484,12 +586,15 @@ const AwardReceiptPointsPanel = ({ updates, reviewingId, onAward }) => {
 };
 
 const StaffWorkspace = () => {
+  const { user } = useAuth();
   const [workspace, setWorkspace] = useState({
     myGroup: null,
     groups: [],
   });
   const [selectedKey, setSelectedKey] = useState("");
   const [switchKey, setSwitchKey] = useState("");
+  const [progressAmount, setProgressAmount] = useState("");
+  const [progressSalesByUserId, setProgressSalesByUserId] = useState("");
   const [progressBody, setProgressBody] = useState("");
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptInputKey, setReceiptInputKey] = useState(0);
@@ -498,6 +603,7 @@ const StaffWorkspace = () => {
   const [leaving, setLeaving] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const myGroup = workspace.myGroup;
@@ -529,6 +635,28 @@ const StaffWorkspace = () => {
   useEffect(() => {
     loadWorkspace();
   }, [loadWorkspace]);
+
+  useEffect(() => {
+    if (!myGroup?.members?.length) {
+      return;
+    }
+
+    const userId = String(currentUserId(user));
+    const defaultMember =
+      myGroup.members.find((member) => String(member.user) === userId) ||
+      myGroup.members[0];
+    const defaultUserId = String(defaultMember?.user || "");
+
+    setProgressSalesByUserId((current) => current || defaultUserId);
+  }, [myGroup?._id, myGroup?.members, user]);
+
+  const sortedGroupMembers = useMemo(() => {
+    const members = [...(myGroup?.members || [])];
+    members.sort((left, right) =>
+      String(left?.name || "").localeCompare(String(right?.name || ""))
+    );
+    return members;
+  }, [myGroup?.members]);
 
   const handleJoin = async (event) => {
     event.preventDefault();
@@ -615,7 +743,8 @@ const StaffWorkspace = () => {
 
   const handlePost = async (event) => {
     event.preventDefault();
-    if (!progressBody.trim()) {
+    const amount = parseRecordedFigure(progressAmount);
+    if (!amount || !progressBody.trim() || !progressSalesByUserId) {
       return;
     }
 
@@ -625,10 +754,14 @@ const StaffWorkspace = () => {
 
     try {
       const data = await createPaProgress({
+        amount,
+        salesByUserId: progressSalesByUserId,
         body: progressBody.trim(),
         receiptFile,
       });
+      setProgressAmount("");
       setProgressBody("");
+      setProgressSalesByUserId(String(currentUserId(user)));
       setReceiptFile(null);
       setReceiptInputKey((value) => value + 1);
       setNotice(data.message || "Progress update posted.");
@@ -637,6 +770,38 @@ const StaffWorkspace = () => {
       setError(err.response?.data?.message || "Could not post that update.");
     } finally {
       setPosting(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    const figure = Number(item.amount)
+      ? ` of ${formatRecordedFigure(item.amount)}`
+      : "";
+    const pointsNote = Number(item.pointsAwarded)
+      ? ` The ${item.pointsAwarded} points awarded with it will be removed from the group.`
+      : "";
+    const awaitingOfficerNote = isAwaitingAccountOfficer(item)
+      ? " This will withdraw it from the account officer queue."
+      : "";
+    const confirmed = window.confirm(
+      `Delete this progress update${figure}?${awaitingOfficerNote}${pointsNote}`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingId(String(item._id));
+    setError("");
+    setNotice("");
+
+    try {
+      const data = await deletePaProgress(item._id);
+      setNotice(data.message || "Progress update deleted.");
+      await loadWorkspace();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not delete that update.");
+    } finally {
+      setDeletingId("");
     }
   };
 
@@ -712,7 +877,12 @@ const StaffWorkspace = () => {
         </form>
       ) : (
         <>
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+              label="Accumulated figure"
+              value={formatRecordedFigure(sumRecordedFigures(myGroup.updates))}
+              description="Sum of every progress figure recorded in your group"
+            />
             <SummaryCard
               label="Your group"
               value={myGroup.name}
@@ -817,18 +987,74 @@ const StaffWorkspace = () => {
                   Record your progress
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
-                  Post an update your group members can all see. Attach a payment
-                  receipt when you have proof — HR will review it before awarding
-                  points.
+                  Enter the figure first, choose who made the progress, then add a
+                  message. Someone else in the group can upload a receipt for
+                  another member. Attach payment proof when you have it — HR
+                  reviews before points are awarded.
                 </p>
+                <div className="mt-4">
+                  <label
+                    className="text-sm font-medium text-slate-700"
+                    htmlFor="progressSalesByUserId"
+                  >
+                    Who made this progress?
+                  </label>
+                  <select
+                    id="progressSalesByUserId"
+                    name="progressSalesByUserId"
+                    required
+                    value={progressSalesByUserId}
+                    onChange={(event) =>
+                      setProgressSalesByUserId(event.target.value)
+                    }
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-slate-950 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+                  >
+                    <option value="">Select a group member</option>
+                    {sortedGroupMembers.map((member) => (
+                      <option key={String(member.user)} value={String(member.user)}>
+                        {member.name}
+                        {member.isTeamLead ? " (team lead)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="mt-4">
+                  <label
+                    className="text-sm font-medium text-slate-700"
+                    htmlFor="progressAmount"
+                  >
+                    Progress figure
+                  </label>
+                  <input
+                    id="progressAmount"
+                    name="progressAmount"
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    value={progressAmount}
+                    onChange={(event) =>
+                      setProgressAmount(formatFigureInput(event.target.value))
+                    }
+                    placeholder="e.g. 100,000"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-lg font-semibold tracking-tight text-slate-950 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+                <label
+                  className="mt-4 block text-sm font-medium text-slate-700"
+                  htmlFor="progressBody"
+                >
+                  Message
+                </label>
                 <textarea
+                  id="progressBody"
+                  name="progressBody"
                   required
                   rows={4}
                   maxLength={2000}
                   value={progressBody}
                   onChange={(event) => setProgressBody(event.target.value)}
-                  placeholder="What have you made progress on so far?"
-                  className="mt-4 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
+                  placeholder="Add a message about this progress"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-950 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100"
                 />
 
                 <div className="mt-4">
@@ -866,7 +1092,12 @@ const StaffWorkspace = () => {
                   </p>
                   <button
                     type="submit"
-                    disabled={posting || !progressBody.trim()}
+                    disabled={
+                      posting ||
+                      !progressSalesByUserId ||
+                      !parseRecordedFigure(progressAmount) ||
+                      !progressBody.trim()
+                    }
                     className="rounded-full bg-blue-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-800 disabled:opacity-60"
                   >
                     {posting
@@ -881,6 +1112,13 @@ const StaffWorkspace = () => {
               <UpdatesFeed
                 updates={myGroup.updates || []}
                 emptyLabel="No progress updates yet. Be the first to post."
+                canDelete={(item) =>
+                  canDeleteProgressUpdate(user, item, {
+                    members: myGroup.members,
+                  })
+                }
+                onDelete={handleDelete}
+                deletingId={deletingId}
               />
             </div>
           </div>
@@ -1069,6 +1307,7 @@ const MonitorWorkspace = () => {
   const [removingUserId, setRemovingUserId] = useState("");
   const [leadingUserId, setLeadingUserId] = useState("");
   const [reviewingId, setReviewingId] = useState("");
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -1211,6 +1450,38 @@ const MonitorWorkspace = () => {
     }
   };
 
+  const handleDelete = async (item) => {
+    const figure = Number(item.amount)
+      ? ` of ${formatRecordedFigure(item.amount)}`
+      : "";
+    const pointsNote = Number(item.pointsAwarded)
+      ? ` The ${item.pointsAwarded} points awarded with it will be removed from the group.`
+      : "";
+    const awaitingOfficerNote = isAwaitingAccountOfficer(item)
+      ? " This will withdraw it from the account officer queue."
+      : "";
+    const confirmed = window.confirm(
+      `Delete this progress update${figure}?${awaitingOfficerNote}${pointsNote}`
+    );
+    if (!confirmed) {
+      return;
+    }
+
+    setDeletingId(String(item._id));
+    setError("");
+    setNotice("");
+
+    try {
+      const data = await deletePaProgress(item._id);
+      setNotice(data.message || "Progress update deleted.");
+      await loadMonitor();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not delete that update.");
+    } finally {
+      setDeletingId("");
+    }
+  };
+
   const selected = monitor.selectedGroup;
   const assignableStaff = monitor.assignableStaff || [];
   const groups = monitor.groups || [];
@@ -1262,6 +1533,13 @@ const MonitorWorkspace = () => {
               {group.totalPoints ?? 0}
             </p>
             <p
+              className={`mt-1 text-sm font-semibold ${
+                selectedGroupId === group._id ? "text-emerald-200" : "text-emerald-700"
+              }`}
+            >
+              Recorded {formatRecordedFigure(group.recordedTotal || 0)}
+            </p>
+            <p
               className={`mt-1 text-xs ${
                 selectedGroupId === group._id ? "text-slate-300" : "text-slate-500"
               }`}
@@ -1307,7 +1585,12 @@ const MonitorWorkspace = () => {
           </div>
 
           <div className="space-y-6">
-            <AwaitingAccountOfficerPanel updates={selected.updates || []} />
+            <AwaitingAccountOfficerPanel
+              updates={selected.updates || []}
+              canDelete
+              onDelete={handleDelete}
+              deletingId={deletingId}
+            />
             <AwardReceiptPointsPanel
               updates={selected.updates || []}
               reviewingId={reviewingId}
@@ -1413,6 +1696,9 @@ const MonitorWorkspace = () => {
             <UpdatesFeed
               updates={selected.updates || []}
               emptyLabel="No progress updates posted in this group yet."
+              canDelete
+              onDelete={handleDelete}
+              deletingId={deletingId}
             />
           </div>
         </div>

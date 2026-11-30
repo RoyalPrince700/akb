@@ -79,7 +79,9 @@ const sendReceiptPostedEmails = async ({
   authorName,
   groupName,
   body,
+  amount,
   receiptUrl,
+  postedByName = "",
   reviewUrl,
 }) => {
   const deliveries = (recipients || []).filter((recipient) => recipient?.email);
@@ -91,7 +93,9 @@ const sendReceiptPostedEmails = async ({
         authorName,
         groupName,
         body,
+        amount,
         receiptUrl,
+        postedByName,
         reviewUrl,
       });
 

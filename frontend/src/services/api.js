@@ -607,9 +607,23 @@ export const switchPaGroup = async (groupKey) => {
   return response.data;
 };
 
-export const createPaProgress = async ({ body, receiptFile } = {}) => {
+export const deletePaProgress = async (updateId) => {
+  const response = await api.delete(`/project-advance/updates/${updateId}`);
+  return response.data;
+};
+
+export const createPaProgress = async ({
+  body,
+  amount,
+  salesByUserId,
+  receiptFile,
+} = {}) => {
   const formData = new FormData();
   formData.append("body", body || "");
+  formData.append("amount", amount ?? "");
+  if (salesByUserId) {
+    formData.append("salesByUserId", salesByUserId);
+  }
 
   if (receiptFile) {
     formData.append("receipt", receiptFile);

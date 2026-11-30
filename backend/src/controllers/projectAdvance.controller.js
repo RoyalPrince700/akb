@@ -2,7 +2,11 @@ const PaGroup = require("../models/PaGroup");
 const PaPointAward = require("../models/PaPointAward");
 const PaProgress = require("../models/PaProgress");
 const User = require("../models/User");
-const { uploadBuffer, hasCloudinaryConfig } = require("../config/cloudinary");
+const {
+  deleteAsset,
+  hasCloudinaryConfig,
+  uploadBuffer,
+} = require("../config/cloudinary");
 const {
   sendReceiptApprovedEmails,
   sendReceiptPostedEmails,
@@ -33,7 +37,14 @@ const clientBaseUrl = () =>
 const loadActiveUsersByRole = (role) =>
   User.find({ role, isActive: true }).select("name email");
 
-const notifyReceiptPosted = async ({ authorName, groupName, body, receiptUrl }) => {
+const notifyReceiptPosted = async ({
+  authorName,
+  groupName,
+  body,
+  amount,
+  receiptUrl,
+  postedByName = "",
+}) => {
   try {
     const officers = await loadActiveUsersByRole("accountOfficer");
     if (!officers.length) {
@@ -45,7 +56,9 @@ const notifyReceiptPosted = async ({ authorName, groupName, body, receiptUrl }) 
       authorName,
       groupName,
       body,
+      amount,
       receiptUrl,
+      postedByName,
       reviewUrl: `${clientBaseUrl()}/account-officer`,
     });
   } catch (error) {
@@ -171,6 +184,9 @@ const addUserToGroup = async (group, user, { isTeamLead = false } = {}) => {
   return group;
 };
 
+const progressSalesName = (progress) =>
+  progress?.salesByName || progress?.authorName || "Unknown";
+
 const serializeProgress = (item) => {
   const doc = item.toObject ? item.toObject() : item;
 
@@ -181,7 +197,13 @@ const serializeProgress = (item) => {
     groupName: doc.group?.name,
     author: doc.author?._id || doc.author,
     authorName: doc.authorName,
+    salesBy: doc.salesBy?._id || doc.salesBy || doc.author?._id || doc.author,
+    salesByName:
+      doc.salesByName ||
+      doc.authorName ||
+      "",
     body: doc.body,
+    amount: Number(doc.amount) || 0,
     receiptUrl: doc.receiptUrl || null,
     receiptStatus: doc.receiptStatus || "none",
     reviewedBy: doc.reviewedBy?._id || doc.reviewedBy || null,
@@ -298,6 +320,7 @@ const loadProgressStatsForGroups = async (groupIds) => {
       $group: {
         _id: "$group",
         updateCount: { $sum: 1 },
+        recordedTotal: { $sum: { $ifNull: ["$amount", 0] } },
         pendingReceiptCount: {
           $sum: {
             $cond: [
@@ -587,11 +610,39 @@ const setGroupTeamLead = asyncHandler(async (req, res) => {
   });
 });
 
+const MAX_PROGRESS_AMOUNT = 1_000_000_000_000;
+
+const parseProgressAmount = (value) => {
+  const raw = String(value ?? "")
+    .replace(/,/g, "")
+    .trim();
+
+  if (!/^\d+$/.test(raw)) {
+    return null;
+  }
+
+  const amount = Number(raw);
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0 ||
+    amount > MAX_PROGRESS_AMOUNT
+  ) {
+    return null;
+  }
+
+  return amount;
+};
+
 const createProgress = asyncHandler(async (req, res) => {
   const body = String(req.body.body || "").trim();
+  const amount = parseProgressAmount(req.body.amount);
+
+  if (!amount) {
+    throw httpError(400, "Enter a progress figure greater than zero");
+  }
 
   if (!body) {
-    throw httpError(400, "Write a progress update before posting");
+    throw httpError(400, "Write a message before posting");
   }
 
   if (body.length > 2000) {
@@ -603,11 +654,25 @@ const createProgress = asyncHandler(async (req, res) => {
     throw httpError(400, "Join a Project ADVANCE group before posting progress");
   }
 
+  const salesByUserId = String(
+    req.body.salesByUserId || req.user._id || ""
+  ).trim();
+  const creditedMember = group.members.find(
+    (member) => String(member.user) === salesByUserId
+  );
+
+  if (!creditedMember) {
+    throw httpError(400, "Select a group member who made this progress");
+  }
+
   const payload = {
     group: group._id,
     author: req.user._id,
     authorName: req.user.name,
+    salesBy: creditedMember.user,
+    salesByName: creditedMember.name,
     body,
+    amount,
     receiptStatus: "none",
   };
 
@@ -640,10 +705,15 @@ const createProgress = asyncHandler(async (req, res) => {
 
   if (payload.receiptStatus === "pending" && payload.receiptUrl) {
     await notifyReceiptPosted({
-      authorName: req.user.name,
+      authorName: creditedMember.name,
       groupName: group.name,
       body,
+      amount,
       receiptUrl: payload.receiptUrl,
+      postedByName:
+        String(creditedMember.user) === String(req.user._id)
+          ? ""
+          : req.user.name,
     });
   }
 
@@ -652,6 +722,104 @@ const createProgress = asyncHandler(async (req, res) => {
       ? "Progress posted with receipt. An account officer must confirm it before HR can award points."
       : "Progress update posted.",
     update: serializeProgress(progress),
+  });
+});
+
+const deleteProgress = asyncHandler(async (req, res) => {
+  const updateId = String(req.params.updateId || "").trim();
+
+  if (!updateId) {
+    throw httpError(400, "Progress update is required");
+  }
+
+  const progress = await PaProgress.findById(updateId);
+  if (!progress) {
+    throw httpError(404, "Progress update not found");
+  }
+
+  const group = await PaGroup.findById(progress.group);
+  if (!group) {
+    throw httpError(404, "Group not found");
+  }
+
+  const userId = String(req.user._id);
+  const isAuthor = String(progress.author) === userId;
+  const isSalesMember = String(progress.salesBy || progress.author) === userId;
+  const isTeamLead = group.members.some(
+    (member) =>
+      Boolean(member.isTeamLead) && String(member.user) === userId
+  );
+  const isGroupMember = group.members.some(
+    (member) => String(member.user) === userId
+  );
+  const awaitingAccountOfficer =
+    progress.receiptStatus === "pending" && Boolean(progress.receiptUrl);
+
+  if (
+    !isAuthor &&
+    !isSalesMember &&
+    !isMonitorRole(req.user) &&
+    !isTeamLead &&
+    !(awaitingAccountOfficer && isGroupMember)
+  ) {
+    throw httpError(403, "You can only delete your own progress updates");
+  }
+
+  const lockedForAuthor =
+    ["accountApproved", "approved"].includes(progress.receiptStatus) ||
+    Number(progress.pointsAwarded) > 0;
+
+  if (
+    (isAuthor || isSalesMember) &&
+    !isMonitorRole(req.user) &&
+    !isTeamLead &&
+    lockedForAuthor
+  ) {
+    throw httpError(
+      400,
+      "This progress can no longer be deleted after the account officer has confirmed the receipt"
+    );
+  }
+
+  const awards = await PaPointAward.find({ progress: progress._id });
+
+  if (!awards.length && progress.pointAward) {
+    const linked = await PaPointAward.findById(progress.pointAward);
+    if (linked) {
+      awards.push(linked);
+    }
+  }
+
+  const removedPoints = awards.reduce(
+    (sum, award) => sum + (Number(award.points) || 0),
+    0
+  );
+
+  if (group && removedPoints) {
+    group.totalPoints = Math.max(0, (group.totalPoints || 0) - removedPoints);
+    await group.save();
+  }
+
+  if (awards.length) {
+    await PaPointAward.deleteMany({
+      _id: { $in: awards.map((award) => award._id) },
+    });
+  }
+
+  if (progress.receiptPublicId) {
+    try {
+      await deleteAsset(progress.receiptPublicId);
+    } catch (error) {
+      console.error("Project ADVANCE receipt delete failed:", error.message);
+    }
+  }
+
+  await progress.deleteOne();
+
+  res.json({
+    message: removedPoints
+      ? `Progress update deleted. ${removedPoints} points were removed from ${group?.name || "the group"}.`
+      : "Progress update deleted.",
   });
 });
 
@@ -701,7 +869,7 @@ const reviewProgressReceipt = asyncHandler(async (req, res) => {
 
   if (action === "approve") {
     await notifyReceiptApproved({
-      authorName: progress.authorName,
+      authorName: progressSalesName(progress),
       groupName: group.name,
       officerName: req.user.name,
       note,
@@ -711,8 +879,8 @@ const reviewProgressReceipt = asyncHandler(async (req, res) => {
   res.json({
     message:
       action === "reject"
-        ? `Receipt from ${progress.authorName} in ${group.name} was rejected`
-        : `Receipt from ${progress.authorName} in ${group.name} was confirmed. HR can now award points.`,
+        ? `Receipt from ${progressSalesName(progress)} in ${group.name} was rejected`
+        : `Receipt from ${progressSalesName(progress)} in ${group.name} was confirmed. HR can now award points.`,
     update: serializeProgress(progress),
   });
 });
@@ -770,7 +938,7 @@ const awardReceiptPoints = asyncHandler(async (req, res) => {
     points,
     note:
       note ||
-      `Confirmed receipt from ${progress.authorName}: ${progress.body.slice(0, 120)}`,
+      `Confirmed receipt from ${progressSalesName(progress)}: ${progress.body.slice(0, 120)}`,
     awardedBy: req.user._id,
     awardedByName: req.user.name,
     progress: progress._id,
@@ -789,7 +957,7 @@ const awardReceiptPoints = asyncHandler(async (req, res) => {
   await progress.save();
 
   res.json({
-    message: `Awarded ${points} points to ${group.name} for the confirmed receipt from ${progress.authorName}`,
+    message: `Awarded ${points} points to ${group.name} for the confirmed receipt from ${progressSalesName(progress)}`,
     update: serializeProgress(progress),
     award: serializePointAward(award),
     group: {
@@ -923,6 +1091,7 @@ const getMonitor = asyncHandler(async (req, res) => {
         headcount: group.members.length,
         totalPoints: group.totalPoints || 0,
         updateCount: stats?.updateCount || 0,
+        recordedTotal: stats?.recordedTotal || 0,
         pendingReceiptCount: stats?.pendingReceiptCount || 0,
         awaitingPointsCount: stats?.awaitingPointsCount || 0,
         latestUpdateAt: stats?.latestUpdateAt || null,
@@ -939,6 +1108,7 @@ module.exports = {
   assignGroupMember,
   awardReceiptPoints,
   createProgress,
+  deleteProgress,
   getMonitor,
   getMyWorkspace,
   getReceiptDesk,
