@@ -220,7 +220,9 @@ const AssessmentsPage = () => {
                       </div>
 
                       <p className="mt-6 inline-flex w-fit rounded-full bg-slate-100/70 px-2.5 py-1 text-xs font-medium leading-none text-slate-500">
-                        {isHrAssessment ? assessment.category : course?.category}
+                        {isHrAssessment
+                          ? assessment.category
+                          : course?.category || assessment.category}
                       </p>
                       <h2 className="mt-5 text-2xl font-bold leading-[1.08] tracking-tight text-slate-950">
                         {assessment.title}

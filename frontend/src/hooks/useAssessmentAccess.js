@@ -1,11 +1,15 @@
 import { useAuth } from "../context/AuthContext";
+import courses, { getCourseById } from "../courses";
 import { isLearningRole } from "../utils/rolePaths";
 import { useContentLock } from "./useContentLocks";
 import { useProgress } from "./useProgress";
 
 export const useAssessmentAccess = (courseId) => {
   const { isAuthenticated, user } = useAuth();
-  const { courseCompleted, isReady: progressReady } = useProgress(courseId);
+  const hasCourse = Boolean(getCourseById(courses, courseId));
+  const { courseCompleted, isReady: progressReady } = useProgress(
+    hasCourse ? courseId : ""
+  );
   const { lock, isReady: lockReady } = useContentLock(courseId);
 
   const canAccessCourses = isAuthenticated && isLearningRole(user?.role);

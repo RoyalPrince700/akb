@@ -15,7 +15,7 @@ const AssessmentResultPage = () => {
   const result = location.state?.result;
   const isHrAssessment = isHrAssessmentCourseId(courseId);
 
-  if (!course && !isHrAssessment) {
+  if (!course && !isHrAssessment && !assessment) {
     return <Navigate to="/courses" replace />;
   }
 
@@ -42,7 +42,7 @@ const AssessmentResultPage = () => {
   return (
     <div className="min-h-screen bg-slate-50">
       <Navbar>
-        {isHrAssessment ? (
+        {isHrAssessment || !course ? (
           <Link
             to="/assessments"
             className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 hover:text-violet-700"

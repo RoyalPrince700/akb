@@ -6,6 +6,7 @@ import criticalThinkingAssessment from "./critical-thinking";
 import cultureOfExcellenceAssessment from "./culture-of-excellence";
 import customerServiceAssessment from "./customer-service";
 import digitalTransformationAssessment from "./digital-transformation";
+import endOfYearKssAssessment from "./end-of-year-kss";
 import financeAssessment from "./finance";
 import hrmAssessment from "./human-resource-management";
 import oxygenFmAssessment from "./oxygen-fm";
@@ -22,6 +23,7 @@ const assessmentRegistry = [
   cultureOfExcellenceAssessment,
   customerServiceAssessment,
   digitalTransformationAssessment,
+  endOfYearKssAssessment,
   financeAssessment,
   hrmAssessment,
   oxygenFmAssessment,

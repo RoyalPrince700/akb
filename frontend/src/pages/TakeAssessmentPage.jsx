@@ -88,7 +88,7 @@ const TakeAssessmentPage = () => {
   const pageReady = isHrAssessment ? hrReady : isReady;
   const hasAssessment = isHrAssessment
     ? Boolean(hrAssessment)
-    : Boolean(course && assessment);
+    : Boolean(assessment);
   const questions = hasAssessment
     ? stripCorrectAnswers(assessment.questions || [])
     : [];
@@ -499,7 +499,9 @@ const TakeAssessmentPage = () => {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="inline-flex rounded-full bg-slate-100/80 px-3 py-1.5 text-xs font-medium leading-none text-slate-500">
-                {isHrAssessment ? "HR assessment" : course.title}
+                {isHrAssessment
+                  ? "HR assessment"
+                  : course?.title || "Overall assessment"}
               </p>
               <h1 className="mt-6 text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-slate-950">
                 {assessment.title}

@@ -58,7 +58,8 @@ const ContentLocksPage = () => {
       <p className="mb-4 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
         Lock a course to stop staff from reading chapters and earning progress.
         Lock an assessment to stop staff from taking that test. HR and admin can
-        still preview locked content.
+        still preview locked content. Standalone assessments such as the
+        end-of-year overall assessment only show an assessment lock.
       </p>
 
       {error && (
@@ -115,8 +116,13 @@ const ContentLocksPage = () => {
                         <p className="font-medium text-slate-950">
                           {item.courseTitle}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           {item.category}
+                          {item.hasCourse === false && (
+                            <span className="rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700">
+                              Assessment only
+                            </span>
+                          )}
                         </p>
                       </td>
                       <td className="py-4 pr-4 text-slate-700">
@@ -125,33 +131,37 @@ const ContentLocksPage = () => {
                           : "No assessment"}
                       </td>
                       <td className="py-4 pr-4">
-                        <button
-                          type="button"
-                          disabled={courseBusy}
-                          onClick={() =>
-                            handleToggle(
-                              item.courseId,
-                              "courseLocked",
-                              !item.courseLocked
-                            )
-                          }
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                            item.courseLocked
-                              ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                              : "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                          }`}
-                        >
-                          {item.courseLocked ? (
-                            <Lock className="h-3.5 w-3.5" aria-hidden />
-                          ) : (
-                            <Unlock className="h-3.5 w-3.5" aria-hidden />
-                          )}
-                          {courseBusy
-                            ? "Saving..."
-                            : item.courseLocked
-                              ? "Locked"
-                              : "Open"}
-                        </button>
+                        {item.hasCourse === false ? (
+                          <span className="text-xs text-slate-400">N/A</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={courseBusy}
+                            onClick={() =>
+                              handleToggle(
+                                item.courseId,
+                                "courseLocked",
+                                !item.courseLocked
+                              )
+                            }
+                            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                              item.courseLocked
+                                ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                                : "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                            }`}
+                          >
+                            {item.courseLocked ? (
+                              <Lock className="h-3.5 w-3.5" aria-hidden />
+                            ) : (
+                              <Unlock className="h-3.5 w-3.5" aria-hidden />
+                            )}
+                            {courseBusy
+                              ? "Saving..."
+                              : item.courseLocked
+                                ? "Locked"
+                                : "Open"}
+                          </button>
+                        )}
                       </td>
                       <td className="py-4">
                         {item.hasAssessment ? (
